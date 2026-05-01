@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Avoid The Red | Survival Game</title>
+    <style>
+        * {
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            background: linear-gradient(145deg, #121826 0%, #1a1f2c 100%);
+            font-family: 'Segoe UI', system-ui, monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .game-container {
+            background: rgba(15, 25, 35, 0.75);
+            backdrop-filter: blur(8px);
+            border-radius: 56px;
+            padding: 20px 24px 28px;
+            box-shadow: 0 25px 40px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(100, 180, 250, 0.3);
+        }
+        .game-title {
+            font-size: 2rem;
+            font-weight: 800;
+            text-align: center;
+            margin-bottom: 20px;
+            background: linear-gradient(135deg, #FFB347, #FF6B6B);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+        }
+        canvas {
+            background: #121f2b;
+            border-radius: 28px;
+            display: block;
+            margin: 0 auto;
+            cursor: none;
+            box-shadow: 0 8px 18px black;
+            width: 100%;
+            max-width: 500px;
+            aspect-ratio: 500/400;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            margin: 15px 8px 10px;
+            font-weight: bold;
+        }
+        .score, .time {
+            background: #010a12cc;
+            padding: 6px 18px;
+            border-radius: 36px;
+            font-size: 1.2rem;
+        }
+        .btn-reset {
+            background: #3c5d7c;
+            border: none;
+            font-weight: bold;
+            padding: 10px 20px;
+            border-radius: 60px;
+            color: white;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+            box-shadow: 0 4px 0 #1e2e3e;
+        }
+        .btn-reset:active {
+            transform: translateY(2px);
+        }
+        .message {
+            text-align: center;
+            margin-top: 12px;
+            color: #b8d8fc;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+<div class="game-container">
+    <div class="game-title">🔴 AVOID THE RED</div>
+    <canvas id="gameCanvas" width="500" height="400"></canvas>
+    <div class="stats">
+        <div class="score">⭐ SCORE: <span id="scoreValue">0</span></div>
+        <div class="time">⏱️ TIME: <span id="timeValue">0.00</span>s</div>
+    </div>
+    <button class="btn-reset" id="resetBtn">🔄 RESTART</button>
+    <div class="message" id="gameMessage">🟦 move mouse/finger → avoid red squares</div>
+</div>
+
+<script>
+    (function() {
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreSpan = document.getElementById('scoreValue');
+        const timeSpan = document.getElementById('timeValue');
+        const messageDiv = document.getElementById('gameMessage');
+        const resetBtn = document.getElementById('resetBtn');
+        
+        const W = 500, H = 400;
+        canvas.width = W;
+        canvas.height = H;
+        
+        let player = { x: W/2, y: H/2, size: 24 };
+        let enemies = [];
+        let gameActive = true;
+        let score = 0;
+        let startTime = null;
+        let animationId = null;
+        let enemyInterval = null;
+        let mouseX = player.x, mouseY = player.y;
+        
+        function spawnEnemy() {
+            if (!gameActive) return;
+            const side = Math.floor(Math.random() * 4);
+            let x, y, vx, vy;
+            const speed = 1.8 + Math.min(score / 100, 2.5);
+            const radius = 12 + Math.random() * 8;
+            
+            if (side === 0) { x = Math.random() * W; y = -radius; vx = (Math.random() - 0.5) * 1; vy = speed; }
+            else if (side === 1) { x = W + radius; y = Math.random() * H; vx = -speed; vy = (Math.random() - 0.5) * 1; }
+            else if (side === 2) { x = Math.random() * W; y = H + radius; vx = (Math.random() - 0.5) * 1; vy = -speed; }
+            else { x = -radius; y = Math.random() * H; vx = speed; vy = (Math.random() - 0.5) * 1; }
+            
+            enemies.push({ x, y, vx, vy, radius });
+        }
+        
+        function startSpawner() {
+            if (enemyInterval) clearInterval(enemyInterval);
+            let delay = Math.max(400, 800 - Math.floor(score / 30) * 10);
+            enemyInterval = setInterval(() => { if(gameActive) spawnEnemy(); }, delay);
+        }
+        
+        function checkCollision() {
+            const left = player.x - player.size/2;
+            const right = player.x + player.size/2;
+            const top = player.y - player.size/2;
+            const bottom = player.y + player.size/2;
+            
+            for (let e of enemies) {
+                const closestX = Math.max(left, Math.min(e.x, right));
+                const closestY = Math.max(top, Math.min(e.y, bottom));
+                const dx = e.x - closestX;
+                const dy = e.y - closestY;
+                if (Math.sqrt(dx*dx + dy*dy) < e.radius) return true;
+            }
+            return false;
+        }
+        
+        function update() {
+            for (let i = 0; i < enemies.length; i++) {
+                enemies[i].x += enemies[i].vx;
+                enemies[i].y += enemies[i].vy;
+                if (enemies[i].x + enemies[i].radius < -100 || enemies[i].x - enemies[i].radius > W + 100 ||
+                    enemies[i].y + enemies[i].radius < -100 || enemies[i].y - enemies[i].radius > H + 100) {
+                    enemies.splice(i,1);
+                    i--;
+                }
+            }
+        }
+        
+        function draw() {
+            ctx.clearRect(0, 0, W, H);
+            
+            // background
+            ctx.fillStyle = "#121f2b";
+            ctx.fillRect(0, 0, W, H);
+            
+            // enemies (red squares)
+            for (let e of enemies) {
+                ctx.fillStyle = "#e34d4d";
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = "#ff0000";
+                ctx.fillRect(e.x - e.radius, e.y - e.radius, e.radius*2, e.radius*2);
+            }
+            ctx.shadowBlur = 0;
+            
+            // player (blue square)
+            ctx.fillStyle = "#3c9eff";
+            ctx.shadowBlur = 6;
+            ctx.shadowColor = "#2ad4ff";
+            ctx.fillRect(player.x - player.size/2, player.y - player.size/2, player.size, player.size);
+            ctx.fillStyle = "white";
+            ctx.fillRect(player.x - player.size/4, player.y - player.size/4, player.size/2, player.size/2);
+            ctx.shadowBlur = 0;
+        }
+        
+        function gameLoop() {
+            if (!gameActive) {
+                if (animationId) cancelAnimationFrame(animationId);
+                return;
+            }
+            
+            // update player position
+            let newX = Math.min(W - player.size/2 - 2, Math.max(player.size/2 + 2, mouseX));
+            let newY = Math.min(H - player.size/2 - 2, Math.max(player.size/2 + 2, mouseY));
+            player.x = newX;
+            player.y = newY;
+            
+            update();
+            
+            if (checkCollision()) {
+                gameActive = false;
+                messageDiv.innerHTML = "💀 GAME OVER! Press RESTART 💀";
+                messageDiv.style.color = "#ffae70";
+                if (enemyInterval) clearInterval(enemyInterval);
+                cancelAnimationFrame(animationId);
+                animationId = null;
+                draw();
+                return;
+            }
+            
+            if (startTime) {
+                score = (performance.now() - startTime) / 1000 * 5;
+                scoreSpan.textContent = Math.floor(score);
+                timeSpan.textContent = ((performance.now() - startTime) / 1000).toFixed(2);
+                startSpawner();
+            }
+            
+            draw();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+        
+        function handleMove(x, y) {
+            if (!gameActive) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            let canvasX = (x - rect.left) * scaleX;
+            let canvasY = (y - rect.top) * scaleY;
+            mouseX = Math.min(W, Math.max(0, canvasX));
+            mouseY = Math.min(H, Math.max(0, canvasY));
+        }
+        
+        function restart() {
+            if (enemyInterval) clearInterval(enemyInterval);
+            if (animationId) cancelAnimationFrame(animationId);
+            enemies = [];
+            gameActive = true;
+            score = 0;
+            startTime = performance.now();
+            player.x = W/2;
+            player.y = H/2;
+            mouseX = player.x;
+            mouseY = player.y;
+            scoreSpan.textContent = "0";
+            timeSpan.textContent = "0.00";
+            messageDiv.innerHTML = "🟦 move mouse/finger → avoid red squares";
+            messageDiv.style.color = "#b8d8fc";
+            for (let i = 0; i < 3; i++) spawnEnemy();
+            startSpawner();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+        
+        canvas.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY));
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length) handleMove(e.touches[0].clientX, e.touches[0].clientY);
+        });
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (e.touches.length) handleMove(e.touches[0].clientX, e.touches[0].clientY);
+        });
+        resetBtn.addEventListener('click', () => restart());
+        
+        restart();
+    })();
+</script>
+</body>
+</html>

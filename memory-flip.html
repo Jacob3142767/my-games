@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Memory Flip | Match The Pairs</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background: linear-gradient(145deg, #121826 0%, #1a1f2c 100%);
+            font-family: 'Segoe UI', 'Poppins', system-ui, monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .game-container {
+            background: rgba(15, 25, 35, 0.75);
+            backdrop-filter: blur(8px);
+            border-radius: 56px;
+            padding: 20px 24px 28px;
+            box-shadow: 0 25px 40px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(100, 180, 250, 0.3);
+            max-width: 550px;
+            width: 100%;
+        }
+        .game-title {
+            font-size: 2rem;
+            font-weight: 800;
+            text-align: center;
+            margin-bottom: 20px;
+            background: linear-gradient(135deg, #FFE6B0, #FFB347);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+        }
+        .game-area {
+            background: #0A0E17;
+            border-radius: 36px;
+            padding: 20px;
+        }
+        .memory-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+        .card {
+            background: radial-gradient(circle at 30% 25%, #2c3e4e, #111e2a);
+            aspect-ratio: 0.9;
+            border-radius: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 8px 0 #071118;
+            border: 1px solid #4f7a9e;
+        }
+        .card.flipped, .card.matched {
+            background: linear-gradient(145deg, #fff2cf, #ffe3a3);
+            box-shadow: 0 3px 8px rgba(0,0,0,0.2);
+        }
+        .card.matched {
+            opacity: 0.6;
+            cursor: default;
+        }
+        .memory-status {
+            text-align: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #d9e6f5;
+            background: #0f1724b3;
+            padding: 8px;
+            border-radius: 60px;
+            margin: 10px 0;
+        }
+        .btn-reset {
+            background: #3c5d7c;
+            border: none;
+            font-weight: bold;
+            font-size: 1rem;
+            padding: 10px 20px;
+            border-radius: 60px;
+            color: white;
+            cursor: pointer;
+            width: 100%;
+            transition: 0.08s linear;
+            box-shadow: 0 4px 0 #1e2e3e;
+            font-family: monospace;
+        }
+        .btn-reset:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #1e2e3e;
+        }
+        @media (max-width: 500px) {
+            .card { font-size: 1.8rem; }
+            .memory-grid { gap: 8px; }
+        }
+    </style>
+</head>
+<body>
+<div class="game-container">
+    <div class="game-title">🃏 MEMORY FLIP</div>
+    <div class="game-area">
+        <div class="memory-grid" id="memoryGrid"></div>
+        <div class="memory-status" id="memoryStatus">✨ match all pairs ✨</div>
+        <button class="btn-reset" id="resetMemoryBtn">🔄 NEW GAME</button>
+    </div>
+    <div style="font-size: 12px; text-align: center; margin-top: 12px; color:#9bbad0;">
+        click cards → find matching emoji pairs
+    </div>
+</div>
+
+<script>
+    (function MemoryFlip() {
+        const gridContainer = document.getElementById('memoryGrid');
+        const statusDiv = document.getElementById('memoryStatus');
+        const resetBtn = document.getElementById('resetMemoryBtn');
+        
+        const EMOJIS = ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼'];
+        let cards = [];
+        let lockBoard = false;
+        let firstIndex = null;
+        let secondIndex = null;
+        let matchedCount = 0;
+        
+        function shuffleArray(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+        
+        function initCards() {
+            let deck = [];
+            for (let i = 0; i < EMOJIS.length; i++) {
+                deck.push({ emoji: EMOJIS[i], matched: false, flipped: false, id: i*2 });
+                deck.push({ emoji: EMOJIS[i], matched: false, flipped: false, id: i*2+1 });
+            }
+            return shuffleArray(deck);
+        }
+        
+        function renderGrid() {
+            gridContainer.innerHTML = '';
+            cards.forEach((card, idx) => {
+                const cardDiv = document.createElement('div');
+                cardDiv.className = 'card';
+                if (card.flipped || card.matched) cardDiv.classList.add('flipped');
+                if (card.matched) cardDiv.classList.add('matched');
+                cardDiv.textContent = (card.flipped || card.matched) ? card.emoji : '?';
+                cardDiv.addEventListener('click', () => {
+                    if (lockBoard) return;
+                    if (card.matched || card.flipped) return;
+                    onCardClick(idx);
+                });
+                gridContainer.appendChild(cardDiv);
+            });
+            updateStatus();
+        }
+        
+        function updateStatus() {
+            if (matchedCount === EMOJIS.length) {
+                statusDiv.innerHTML = '🏆 YOU WIN! 🏆';
+                statusDiv.style.color = "#FFE484";
+            } else {
+                statusDiv.innerHTML = `🔍 matched: ${matchedCount} / ${EMOJIS.length} pairs`;
+            }
+        }
+        
+        function onCardClick(clickedIdx) {
+            if (lockBoard) return;
+            cards[clickedIdx].flipped = true;
+            renderGrid();
+            
+            if (firstIndex === null) {
+                firstIndex = clickedIdx;
+            } else if (secondIndex === null && firstIndex !== clickedIdx) {
+                secondIndex = clickedIdx;
+                lockBoard = true;
+                checkMatch();
+            }
+        }
+        
+        function checkMatch() {
+            const cardA = cards[firstIndex];
+            const cardB = cards[secondIndex];
+            const isMatch = (cardA.emoji === cardB.emoji);
+            
+            if (isMatch) {
+                cardA.matched = true;
+                cardB.matched = true;
+                cardA.flipped = true;
+                cardB.flipped = true;
+                matchedCount++;
+                resetTurn(false);
+                renderGrid();
+            } else {
+                setTimeout(() => {
+                    cardA.flipped = false;
+                    cardB.flipped = false;
+                    resetTurn(true);
+                    renderGrid();
+                }, 700);
+            }
+        }
+        
+        function resetTurn(clearLock = true) {
+            firstIndex = null;
+            secondIndex = null;
+            if (clearLock) lockBoard = false;
+            else lockBoard = false;
+        }
+        
+        function resetMemoryGame() {
+            cards = initCards();
+            lockBoard = false;
+            firstIndex = null;
+            secondIndex = null;
+            matchedCount = 0;
+            renderGrid();
+            statusDiv.innerHTML = "✨ new memory match! ✨";
+        }
+        
+        cards = initCards();
+        renderGrid();
+        resetBtn.addEventListener('click', () => resetMemoryGame());
+    })();
+</script>
+</body>
+</html>
